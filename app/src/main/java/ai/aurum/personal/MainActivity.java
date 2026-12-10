@@ -2,6 +2,9 @@ package ai.aurum.personal;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.accessibilityservice.AccessibilityService;
+import android.provider.Settings;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -33,6 +36,7 @@ public final class MainActivity extends Activity {
     private EditText backendInput;
     private EditText accessKeyInput;
     private EditText messageInput;
+    private EditText bridgeCommandInput;
     private Button sendButton;
     private Button micButton;
     private Button speakButton;
@@ -77,6 +81,14 @@ public final class MainActivity extends Activity {
         refreshConnectionLabel();
         refreshVoiceUi();
         refreshDiagnostics();
+        previewSharedBridgeCommand(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        previewSharedBridgeCommand(intent);
     }
 
     @Override
@@ -302,6 +314,36 @@ public final class MainActivity extends Activity {
         sendButton.setOnClickListener(view -> sendMessage());
         content.addView(sendButton, matchWidth());
 
+        TextView bridgeLabel = new TextView(this);
+        bridgeLabel.setText("Device Bridge (A4 prototype)");
+        bridgeLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        bridgeLabel.setTextSize(18f);
+        bridgeLabel.setPadding(0, dp(20), 0, dp(8));
+        content.addView(bridgeLabel);
+
+        TextView bridgeHelp = new TextView(this);
+        bridgeHelp.setText("Independent of Aurum Core. Shared commands are untrusted. "
+                + "Nothing runs automatically; approve each action. "
+                + "This is not yet a live Muse connector.");
+        bridgeHelp.setTextSize(14f);
+        content.addView(bridgeHelp, matchWidth());
+
+        bridgeCommandInput = new EditText(this);
+        bridgeCommandInput.setHint("AURUM:SETTINGS or AURUM:HOME");
+        bridgeCommandInput.setSingleLine(true);
+        content.addView(bridgeCommandInput, matchWidth());
+
+        Button accessibilitySetup = new Button(this);
+        accessibilitySetup.setText("Enable optional Device Bridge access");
+        accessibilitySetup.setOnClickListener(view -> startActivity(
+                new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        content.addView(accessibilitySetup, matchWidth());
+
+        Button runBridgeCommand = new Button(this);
+        runBridgeCommand.setText("Preview / run once");
+        runBridgeCommand.setOnClickListener(view -> previewAndApproveBridgeCommand());
+        content.addView(runBridgeCommand, matchWidth());
+
         TextView diagnosticsLabel = new TextView(this);
         diagnosticsLabel.setText("Phone diagnostics");
         diagnosticsLabel.setTypeface(Typeface.DEFAULT_BOLD);
@@ -334,6 +376,70 @@ public final class MainActivity extends Activity {
         ScrollView scrollView = new ScrollView(this);
         scrollView.addView(content);
         return scrollView;
+    }
+
+    /** Shared text is never executed automatically, regardless of sender. */
+    private void previewSharedBridgeCommand(Intent intent) {
+        if (intent == null || bridgeCommandInput == null) return;
+        if (!Intent.ACTION_SEND.equals(intent.getAction())) return;
+        if (!"text/plain".equals(intent.getType())) return;
+        String shared = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (shared != null && shared.length() <= 256) {
+            bridgeCommandInput.setText(shared);
+            Toast.makeText(this, "Shared command received; review before running.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void previewAndApproveBridgeCommand() {
+        BridgeCommand command = BridgeCommand.parse(bridgeCommandInput.getText().toString());
+        if (command == null) {
+            Toast.makeText(this, "Unsupported command; see the A4 bridge documentation",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Allow this phone action?")
+                .setMessage(command.description()
+                        + "\n\nAurum runs this action once on your device. No command "
+                        + "or file is sent to Muse or Aurum Core.")
+                .setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss())
+                .setPositiveButton("Run once", (dialog, which) -> executeBridgeCommand(command))
+                .show();
+    }
+
+    private void executeBridgeCommand(BridgeCommand command) {
+        switch (command.type) {
+            case SETTINGS:
+                startActivity(new Intent(Settings.ACTION_SETTINGS));
+                return;
+            case OPEN_APP:
+                Intent launch = getPackageManager().getLaunchIntentForPackage(command.argument);
+                if (launch == null) {
+                    Toast.makeText(this, "App unavailable or has no launchable activity",
+                            Toast.LENGTH_LONG).show();
+                    return;
+                }
+                startActivity(launch);
+                return;
+            default:
+                int globalAction;
+                switch (command.type) {
+                    case HOME: globalAction = AccessibilityService.GLOBAL_ACTION_HOME; break;
+                    case BACK: globalAction = AccessibilityService.GLOBAL_ACTION_BACK; break;
+                    case RECENTS: globalAction = AccessibilityService.GLOBAL_ACTION_RECENTS; break;
+                    case NOTIFICATIONS:
+                        globalAction = AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS; break;
+                    case QUICK_SETTINGS:
+                        globalAction = AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS; break;
+                    default: return;
+                }
+                boolean ran = AurumAccessibilityService.runGlobalAction(globalAction);
+                Toast.makeText(this, ran
+                                ? "Android action requested"
+                                : "Enable Aurum Device Bridge in Android Accessibility settings",
+                        Toast.LENGTH_LONG).show();
+        }
     }
 
     private void beginVoiceInput() {

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aurum_accessibility_description">Optional Aurum Device Bridge navigation controls. Actions require your approval. The bridge does not collect screen contents.</string>
+</resources>

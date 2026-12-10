@@ -42,6 +42,14 @@ The current client supports:
 
 Aurum Android does **not** include an AI model, public Aurum service, Core endpoint, or access key. To actually converse with Aurum, the user must pair the app with a compatible Aurum Core that they are authorized to use.
 
+## Experimental A4 Muse Device Bridge foundation
+
+A4 work is on a separate branch. It adds a local, allowlisted phone-action
+preview with explicit user approval and optional Accessibility access. It
+does **not** yet let Muse automatically communicate with or control the phone.
+
+See [A4 scope and safety gates](docs/MUSE_BRIDGE_A4.md).
+
 ## Current development direction
 
 A3 is the first native Android voice slice. It is intentionally foreground push-to-talk rather than an always-listening assistant.
